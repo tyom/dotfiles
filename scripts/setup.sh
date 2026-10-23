@@ -45,7 +45,7 @@ echo ""
 options=(
   'dotfiles|Symlink dotfiles, set up zsh, git and vim|on'
   'agents|Global agent instructions (Claude, Codex)|off'
-  'node|Volta + default Node.js|on'
+  'node|Volta + default Node.js|off'
 )
 if [[ "${MINIMAL_SETUP:-}" != "true" ]]; then
   options+=('brew|Homebrew + CLI packages|off')

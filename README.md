@@ -74,7 +74,7 @@ install, or <kbd>q</kbd> to quit. It takes a few minutes to download and set up
 packages. At the end you get a summary and one line of validation results.
 
 Without a terminal the checklist cannot be answered, so pass the choice as a
-flag. With neither flag it installs the pre-ticked defaults (`dotfiles`, `node`).
+flag. With neither flag it installs only the pre-ticked `dotfiles` option.
 
 ```bash
 # Install everything, no checklist (for CI or a fresh box)
@@ -100,6 +100,8 @@ git clone https://github.com/tyom/dotfiles.git ~/.dotfiles
 cd ~/.dotfiles
 make install
 ```
+
+Only dotfiles is selected by default. Tick other components to include them.
 
 Add `VERBOSE=1` to see every validation check instead of the summary line
 (`make install VERBOSE=1`, or `./scripts/setup.sh --verbose`). Docker test targets
