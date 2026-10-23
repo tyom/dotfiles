@@ -81,6 +81,16 @@ function webmify {
 
 # git worktree helpers
 
+function gw {
+  if [[ "$1" == switch ]]; then
+    local destination
+    destination=$(command gw "$@") || return $?
+    builtin cd -- "$destination"
+  else
+    command gw "$@"
+  fi
+}
+
 function _repo_toplevel {
   git rev-parse --show-toplevel 2>/dev/null
 }

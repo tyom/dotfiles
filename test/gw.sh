@@ -42,3 +42,50 @@ if [ "$result" -ne 0 ] || [[ "$output" != *'✓'*feature* ]]; then
 fi
 
 echo ' ✔ gw uses the repository default branch when classifying worktrees'
+
+git -C "$TMP/repo" branch -m develop main
+git -C "$TMP/repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git -C "$TMP/repo" worktree move "$TMP/feature" "$TMP/feature tree"
+mkdir "$TMP/repo/subdir"
+
+for shell in bash zsh; do
+  PATH="$ROOT/home/bin:/usr/bin:/bin" "$shell" -f -e -c '
+    source "$1/shell/functions.sh"
+    cd "$2/repo/subdir"
+    gw switch feature
+    [[ "$PWD" -ef "$2/feature tree" ]]
+    gw switch main
+    [[ "$PWD" -ef "$2/repo" ]]
+  ' _ "$ROOT" "$TMP"
+  echo " ✔ gw switches to a feature worktree and back to main in $shell"
+
+  PATH="$ROOT/home/bin:/usr/bin:/bin" "$shell" -f -e -c '
+    source "$1/shell/functions.sh"
+    cd "$2/repo"
+    for target in missing ""; do
+      if gw switch "$target"; then
+        echo " ✖ gw switch unexpectedly succeeded for [$target]"
+        exit 1
+      fi
+      [[ "$PWD" -ef "$2/repo" ]] || exit 1
+    done
+  ' _ "$ROOT" "$TMP"
+  echo " ✔ gw leaves the directory unchanged after failed lookups in $shell"
+done
+
+git -C "$TMP/repo" worktree add -q --detach "$TMP/detached"
+git -C "$TMP/detached" -c user.name=test -c user.email=test@example.com \
+  commit -qm 'detached work' --allow-empty --no-gpg-sign
+sha=$(git -C "$TMP/detached" rev-parse --short HEAD)
+
+for shell in bash zsh; do
+  PATH="$ROOT/home/bin:/usr/bin:/bin" "$shell" -f -e -c '
+    source "$1/shell/functions.sh"
+    cd "$2/repo"
+    gw switch "$3"
+    [[ "$PWD" -ef "$2/detached" ]]
+    gw switch main
+    [[ "$PWD" -ef "$2/repo" ]]
+  ' _ "$ROOT" "$TMP" "$sha"
+  echo " ✔ gw switches to a detached worktree by SHA and back to main in $shell"
+done
