@@ -337,10 +337,11 @@ branch holds that the default branch does not.
 
 ### `gw`
 
-Worktrees mapped to their branches, newest first. `gw switch <branch|sha>`
-changes to one, by branch name or by sha prefix, which is how a detached
-worktree is reached. `gw prune` removes the worktrees whose branches are
-merged, asking first and treating locked ones separately.
+`gw` shows the total and detached worktree counts, the three worktrees with
+the newest commits, and a short command guide. `gw list` shows all worktrees.
+`gw switch <branch|sha>` changes to one, by branch name or by sha prefix,
+which is how a detached worktree is reached. `gw prune` removes the worktrees
+whose branches are merged, asking first and treating locked ones separately.
 
 ### `ginit`
 

@@ -4,8 +4,10 @@
 if (( CURRENT == 2 )); then
   local -a subcmds
   subcmds=(
+    'list:list all worktrees, newest commits first'
     'switch:cd to the worktree for a branch or sha'
     'prune:remove worktrees for merged branches'
+    'help:show full help'
   )
   _describe 'gw command' subcmds
 elif (( CURRENT == 3 )) && [[ $words[2] == switch ]]; then
