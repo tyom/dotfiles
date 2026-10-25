@@ -285,6 +285,24 @@ test("a stylesheet edit is scoped, not a full-suite run", () => {
   assert.match(reason, /related src\/style\.css --run/);
 });
 
+// Vite Plus ships its own vitest. Test files that import it fail under the bare
+// vitest binary with "failed to find the runner", so related runs go through vp.
+test("a Vite Plus project runs related tests through vp", () => {
+  const dir = tmpProject({
+    name: "fixture",
+    scripts: { test: "vp test --run" },
+    devDependencies: { vitest: "*", "vite-plus": "*" },
+  });
+  for (const name of ["vitest", "vp"]) {
+    const bin = join(dir, "node_modules", ".bin", name);
+    mkdirSync(dirname(bin), { recursive: true });
+    writeFileSync(bin, `#!/bin/sh\necho "${name} argv: $*"\nexit 1\n`);
+    chmodSync(bin, 0o755);
+  }
+  const reason = JSON.parse(runHook(dir, ["src/thing.ts"])).reason;
+  assert.match(reason, /vp argv: test related src\/thing\.ts --run/);
+});
+
 test("a test-config edit still runs the whole suite", () => {
   const reason = JSON.parse(
     runHook(vitestFixture(), ["src/a.ts", "vitest.config.ts"]),

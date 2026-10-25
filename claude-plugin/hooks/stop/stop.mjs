@@ -115,7 +115,7 @@ const budget = (cap) => Math.min(cap, Math.max(1000, DEADLINE - Date.now()));
 /**
  * @typedef {object} TestSetup
  * @property {Framework} [framework]
- * @property {string} [binPath]
+ * @property {string[]} [runner] The test runner's argv prefix.
  * @property {string[]} fullSuiteCommand
  */
 
@@ -479,9 +479,20 @@ async function detectTestSetup(dir) {
     const found = binPath(dir, candidate);
     if (found) {
       framework = candidate;
-      bin = found;
+      bin = [found];
       break;
     }
+  }
+
+  // Vite Plus bundles its own vitest, and test files that import it fail under
+  // the bare vitest binary. Its `vp test` takes the same arguments.
+  const vp = binPath(dir, "vp");
+  if (
+    framework === "vitest" &&
+    vp &&
+    (pkg?.dependencies?.["vite-plus"] || pkg?.devDependencies?.["vite-plus"])
+  ) {
+    bin = [vp, "test"];
   }
 
   // Prefer the package manager's `test` script when defined — it may layer on
@@ -495,7 +506,7 @@ async function detectTestSetup(dir) {
     fullSuiteCommand = pm === "bun" ? ["bun", "run", "test"] : [pm, "test"];
   } else if (bin) {
     // bin is only ever set alongside framework, so this covers both.
-    fullSuiteCommand = framework === "vitest" ? [bin, "run"] : [bin];
+    fullSuiteCommand = framework === "vitest" ? [...bin, "run"] : bin;
   } else if (pm === "bun") {
     fullSuiteCommand = ["bun", "test"];
   } else {
@@ -504,7 +515,7 @@ async function detectTestSetup(dir) {
 
   return {
     framework: framework ?? (pm === "bun" ? "bun" : undefined),
-    binPath: bin,
+    runner: bin,
     fullSuiteCommand,
   };
 }
@@ -520,12 +531,12 @@ function buildTestCommand(setup, c, projectRoot) {
   }
   const rel = c.codeFiles.map((f) => relative(projectRoot, f));
 
-  if (setup.framework === "vitest" && setup.binPath) {
+  if (setup.framework === "vitest" && setup.runner) {
     // Nothing related to the edit is not a failure; without this vitest exits 1.
-    return [setup.binPath, "related", ...rel, "--run", "--passWithNoTests"];
+    return [...setup.runner, "related", ...rel, "--run", "--passWithNoTests"];
   }
-  if (setup.framework === "jest" && setup.binPath) {
-    return [setup.binPath, "--findRelatedTests", "--passWithNoTests", ...rel];
+  if (setup.framework === "jest" && setup.runner) {
+    return [...setup.runner, "--findRelatedTests", "--passWithNoTests", ...rel];
   }
   // bun test has no related mode; it takes paths, so narrowing is only safe
   // when every edit was itself a test file.
