@@ -485,13 +485,15 @@ async function detectTestSetup(dir) {
   }
 
   // Vite Plus bundles its own vitest, and test files that import it fail under
-  // the bare vitest binary. Its `vp test` takes the same arguments.
+  // the bare vitest binary. Its `vp test` takes the same arguments. Such a
+  // project may list vitest only under `overrides`, so vite-plus alone counts.
   const vp = binPath(dir, "vp");
   if (
-    framework === "vitest" &&
+    (!framework || framework === "vitest") &&
     vp &&
     (pkg?.dependencies?.["vite-plus"] || pkg?.devDependencies?.["vite-plus"])
   ) {
+    framework = "vitest";
     bin = [vp, "test"];
   }
 

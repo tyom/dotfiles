@@ -303,6 +303,24 @@ test("a Vite Plus project runs related tests through vp", () => {
   assert.match(reason, /vp argv: test related src\/thing\.ts --run/);
 });
 
+// A Vite Plus project may list vitest only under `overrides`, as vp brings its
+// own. It is still vitest, not a bun project for bare `bun test`.
+test("a Vite Plus project without a vitest dependency still runs through vp", () => {
+  const dir = tmpProject({
+    name: "fixture",
+    scripts: { test: "vp test --run" },
+    devDependencies: { "vite-plus": "*" },
+    overrides: { vitest: "*" },
+  });
+  writeFileSync(join(dir, "bun.lock"), "");
+  const bin = join(dir, "node_modules", ".bin", "vp");
+  mkdirSync(dirname(bin), { recursive: true });
+  writeFileSync(bin, `#!/bin/sh\necho "vp argv: $*"\nexit 1\n`);
+  chmodSync(bin, 0o755);
+  const reason = JSON.parse(runHook(dir, ["src/thing.ts"])).reason;
+  assert.match(reason, /vp argv: test related src\/thing\.ts --run/);
+});
+
 test("a test-config edit still runs the whole suite", () => {
   const reason = JSON.parse(
     runHook(vitestFixture(), ["src/a.ts", "vitest.config.ts"]),
