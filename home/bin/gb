@@ -22,6 +22,11 @@ merged into HEAD. On a repo with more than three recent contributors each
 author gets their own colour, the same one gl gives them and the same one
 tomorrow: the assignment is kept in .git. Two dozen colours, so on a crowded
 repo the rest of the names stay plain.
+
+One person under several names on the same email keeps every name and gets one
+colour for all of them. To join names that share no email, give them the same
+number in .git/author-colors. git author-colors shows who shares a colour and
+who else might be one person.
 USAGE
 }
 
@@ -33,65 +38,6 @@ LIGHT_GRAY=$'\033[38;5;246m'
 GREEN=$'\033[32m'
 YELLOW=$'\033[33m'
 WHITE=$'\033[37m'
-
-# Author colours, kept: the colour a name has been given stays with it, so the
-# one you have learned does not move when a new author turns up or when someone
-# has a busy week. .git/author-colors holds the assignment and both gb and gl
-# read it and top it up, which is what makes the two agree. The palette skips
-# commit yellow and branch green, so a name never reads as a sha or a branch,
-# and its twenty four are picked for distance in CIELAB
-AUTHOR_COLORS=(208 165 215 99 196 45 197 31 198 75 209 69 180 171 167 134 217 199 110 213 104 211 183 169)
-AUTHOR_MIN=3       # at or below this the column reads fine in one colour
-AUTHOR_SAMPLE=1000 # commits to take the names from
-
-# Prints "name<TAB>colour" a line for the names that hold a colour. Latest
-# first, so where there are more people than colours the names at the top of
-# the log are served first, and a colour only ever comes back from a name the
-# sample no longer holds
-author_colors() {
-  local common store sample name changed='' i held=()
-
-  common=$(git rev-parse --git-common-dir 2>/dev/null) || return 0
-  store=$common/author-colors
-  sample=$(git log -n "$AUTHOR_SAMPLE" --format='%an' 2>/dev/null | awk '!seen[$0]++')
-  (($(printf '%s\n' "$sample" | grep -c .) > AUTHOR_MIN)) || return 0
-
-  if [[ -r "$store" ]]; then
-    while IFS=$'\t' read -r i name; do
-      [[ "$i" =~ ^[0-9]+$ && -n "$name" ]] && held[i]=$name
-    done <"$store"
-  fi
-
-  while IFS= read -r name; do
-    [[ -n "$name" ]] || continue
-    for i in "${!AUTHOR_COLORS[@]}"; do
-      [[ "${held[i]}" == "$name" ]] && continue 2
-    done
-    for i in "${!AUTHOR_COLORS[@]}"; do
-      [[ -n "${held[i]}" && $'\n'"$sample"$'\n' == *$'\n'"${held[i]}"$'\n'* ]] && continue
-      held[i]=$name
-      changed=1
-      continue 2
-    done
-  done <<<"$sample"
-
-  # Written beside the store and moved onto it, so a second gb or gl reading
-  # while this one writes sees the old file or the new one, never half of each.
-  # A repo that cannot be written to still gets its colours, just not kept ones
-  if [[ -n "$changed" && -w "$common" ]]; then
-    for i in "${!AUTHOR_COLORS[@]}"; do
-      [[ -n "${held[i]}" ]] && printf '%s\t%s\n' "$i" "${held[i]}"
-    done >"$store.$$"
-    mv -f "$store.$$" "$store" 2>/dev/null || rm -f "$store.$$"
-  fi
-
-  # Colour first: a name is free to hold a tab of its own, and everything
-  # after the first one is the name
-  for i in "${!AUTHOR_COLORS[@]}"; do
-    [[ -n "${held[i]}" ]] && printf '%s\t%s\n' "${AUTHOR_COLORS[i]}" "${held[i]}"
-  done
-  return 0
-}
 
 # Biggest first, then the byte count becomes KiB or MiB as git would write it.
 # A branch holding nothing the base lacks measures 0, and says more left blank
@@ -125,10 +71,15 @@ done
 author_names=()
 author_codes=()
 if [[ -z "$sizes" ]]; then
-  while IFS=$'\t' read -r code name; do
-    author_names+=("$name")
-    author_codes+=("$code")
-  done < <(author_colors)
+  # The first line is a hint to end on, empty when there is none, the rest
+  # are the colours
+  {
+    IFS= read -r hint
+    while IFS=$'\t' read -r code name; do
+      author_names+=("$name")
+      author_codes+=("$code")
+    done
+  } < <("$(dirname "$0")/git-author-colors" --raw)
 fi
 
 # What a branch is measured against: what origin calls default, else this branch
@@ -230,5 +181,8 @@ done <<<"$sorted_data" | by_size |
 # scrolling the first entry away. -F still leaves short output untouched.
 # The || above also keeps set -e from ending the script on that 120
 if ((pager == 120)); then printf '\033[2A\r\033[J'; fi
+
+# On stderr, so it reaches a person and stays out of a pipe
+if [[ -n "$hint" ]]; then printf '%s%s%s\n' "$GRAY" "$hint" "$RESET" >&2; fi
 
 exit 0

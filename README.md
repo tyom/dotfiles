@@ -317,12 +317,43 @@ Git configuration is handled separately (not symlinked):
 ## Scripts on your PATH
 
 Four scripts, installed with the rest of `home/`, all about the repository you
-are in. `gb`, `gw` and `ginit` explain themselves with `-h`. On a repo with
+are in, plus `git author-colors`, which `gl` and `gb` share. `gb`, `gw` and `ginit` explain themselves with `-h`. On a repo with
 more than three recent contributors, `gl` and `gb` give each author their own
 colour, the same one in both, so the author column groups at a glance. The
 colour a name has been given is kept in `.git/author-colors`, so it does not
 move when a new author turns up or when someone has a busy week. There are two
 dozen, and on a crowded repo the rest of the names stay plain.
+
+One person often commits under several names: a nickname on the laptop, the
+profile name on a merge made by GitHub. Each commit keeps the name it was made
+with, and all of one person's names share a colour. When the names share an
+email this happens without any setup.
+
+When they share nothing, join them by hand. `.git/author-colors` holds a
+number and a name on each line, and names with the same number share a colour:
+
+```
+0 Sam Carter
+0 sam
+1 Ada Lovelace
+```
+
+Give two names different numbers to part them again. The scripts only add a
+line for a name that has none, so an edit stays as you made it. The number is
+a place in the palette, 0 to 23. A line the scripts cannot read is kept, and
+`gl` and `gb` say that there is one.
+
+For the same reason, two names that already had a line each before grouping
+existed stay apart, shared email or not. Give them one number, or delete the
+file once and let the scripts group from scratch.
+
+`git author-colors` shows who shares a colour: every name with its email and
+commit count, one block a person. It also lists authors who look like one
+another without sharing a colour, which means the same email user part or the
+same name give or take case and punctuation, and prints the lines that would
+join them. While there are any, `gl` and `gb` end with a one-line hint on
+stderr. It stops once you join the pair, or say they are different people
+with a comment line in that file naming one of the emails.
 
 ### `gl`
 

@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+
+# Author colours for gb and gl. One script, so the two cannot drift apart.
+# Run by hand it shows who shares a colour with whom, and who might.
+#
+# gb and gl ask for --raw: on the first line a hint to end on, empty when
+# there is none, then "colour<TAB>name" a line for the names that hold one.
+#
+# Kept: the colour a name has been given stays with it, so the one you have
+# learned does not move when a new author turns up or when someone has a busy
+# week. .git/author-colors holds the assignment, a number and a name a line,
+# where the number is a place in the palette below.
+#
+# One person, several names: the laptop signs with a nickname and GitHub signs
+# the merge with the profile name. Names with the same number are one person
+# and share the colour. A new name on an email that already has a coloured
+# name joins it, so most of this needs no hand at all. The rest is an edit:
+# give two names the same number to join them, different numbers to part
+# them. A line is only ever added for a name that has none, and a line that is
+# there is only removed once every name on its number has left the sample, so
+# an edit stays as it was made. Comment lines are kept too, and so is a line
+# that cannot be read, which the view then points at
+#
+# The palette skips commit yellow and branch green, so a name never reads as a
+# sha or a branch, and its twenty four are picked for distance in CIELAB
+AUTHOR_COLORS=(208 165 215 99 196 45 197 31 198 75 209 69 180 171 167 134 217 199 110 213 104 211 183 169)
+AUTHOR_MIN=3       # at or below this the column reads fine in one colour
+AUTHOR_SAMPLE=1000 # commits to take the names from
+
+view=1
+[[ "$1" == --raw ]] && view=''
+
+common=$(git rev-parse --git-common-dir 2>/dev/null) || {
+  # --raw always opens with the hint line, so the callers can count on one
+  [[ -z "$view" ]] && echo && exit 0
+  echo 'git-author-colors: not in a git repository' >&2
+  exit 1
+}
+store=$common/author-colors
+
+# Written beside the store and moved onto it, so a second gb or gl reading
+# while this one writes sees the old file or the new one, never half of each.
+# A repo that cannot be written to still gets its colours, just not kept ones
+new=''
+[[ -w "$common" ]] && new=$store.$$
+[[ -n "$view" && -t 1 ]] && paint=1 || paint=''
+
+# Email and name, latest first, so where there are more people than colours
+# the names at the top of the log are served first. Unit separator: a name may
+# hold a tab. ENVIRON, not -v: awk reads an escape sequence out of a -v value,
+# and a backslash in a name would stop it matching
+git log -n "$AUTHOR_SAMPLE" --format='%ae%x1f%an' 2>/dev/null |
+  ac_store=$([[ -r "$store" ]] && cat "$store") ac_new="$new" ac_file="$store" \
+    ac_palette="${AUTHOR_COLORS[*]}" \
+    awk -F$'\037' -v view="$view" -v paint="$paint" -v min="$AUTHOR_MIN" \
+    -v commits_read="$AUTHOR_SAMPLE" '
+    # What two names have to share to look like one person: a name or an email
+    # user part, give or take case and punctuation. Too short says nothing
+    function key(s) {
+      s = tolower(s)
+      gsub(/[[:space:][:punct:]]/, "", s)
+      return length(s) < 3 ? "" : s
+    }
+    function note(k, group) {
+      if (k == "" || (k, group) in noted) return
+      noted[k, group]
+      if (!(k in size)) keys[++key_count] = k
+      size[k]++
+    }
+    function colored(name, text) {
+      return paint && name in slot_of ? esc "[38;5;" palette[slot_of[name] + 1] "m" text esc "[0m" : text
+    }
+    function show(i) { return name_of[i] " <" email_of[i] ">" }
+    BEGIN {
+      esc = sprintf("%c", 27)
+      slots = split(ENVIRON["ac_palette"], palette, " ")
+      count = split(ENVIRON["ac_store"], line, "\n")
+      for (i = 1; i <= count; i++) {
+        if (line[i] ~ /^[ \t]*#/) {
+          # A comment that names an email says: stop asking about this one
+          comments = comments line[i] "\n"
+          text = tolower(line[i])
+          while (match(text, /<[^>]*>/)) {
+            ignored[substr(text, RSTART + 1, RLENGTH - 2)]
+            text = substr(text, RSTART + RLENGTH)
+          }
+          continue
+        }
+        if (line[i] ~ /^[ \t]*$/) continue
+        # A number, spaces or tabs, and the rest is the name, which may hold
+        # a tab of its own. An editor is free to turn the tab into spaces
+        name = line[i]
+        sub(/[ \t]+$/, "", name)
+        if (!match(name, /^[ \t]*[0-9]+[ \t]+/) || name + 0 >= slots) {
+          # Kept and reported, never dropped: a line that vanishes with no
+          # word is an edit lost for no reason anyone can see
+          comments = comments line[i] "\n"
+          unread[++unread_count] = line[i]
+          continue
+        }
+        slot = name + 0
+        name = substr(name, RLENGTH + 1)
+        if (name in slot_of) continue
+        slot_of[name] = slot
+        stored[++stored_count] = name
+      }
+    }
+    $2 == "" { next }
+    {
+      # One id for each pairing of an email and a name, numbered in log order.
+      # The two lists are what the shared email is looked up through later
+      if (!(($1, $2) in id_of)) {
+        id_of[$1, $2] = ++id_count
+        email_of[id_count] = $1
+        name_of[id_count] = $2
+        lower[id_count] = tolower($1)
+        ids_on[tolower($1)] = ids_on[tolower($1)] " " id_count
+        ids_of[$2] = ids_of[$2] " " id_count
+      }
+      commits[id_of[$1, $2]]++
+      if (!($2 in sampled)) { sampled[$2]; sample[++sample_count] = $2 }
+    }
+    END {
+      # Too few for colours: the store is left alone and nobody is asked
+      active = sample_count > min
+      if (!active) for (name in slot_of) delete slot_of[name]
+      if (active) {
+        for (name in slot_of) {
+          held[slot_of[name]]
+          if (name in sampled) busy[slot_of[name]]
+        }
+        for (n = 1; n <= sample_count; n++) {
+          name = sample[n]
+          if (name in slot_of) continue
+          slot = ""
+          # Someone else on the same email already has a colour: the same one
+          mine = split(ids_of[name], own, " ")
+          for (i = 1; i <= mine && slot == ""; i++) {
+            if (lower[own[i]] == "") continue
+            theirs = split(ids_on[lower[own[i]]], other, " ")
+            for (j = 1; j <= theirs && slot == ""; j++)
+              if (name_of[other[j]] in slot_of) slot = slot_of[name_of[other[j]]]
+          }
+          if (slot == "") {
+            # A number nobody holds first. One held by names that have left
+            # this log only when there is no other: they may be on a branch
+            for (s = 0; s < slots && slot == ""; s++) if (!(s in held)) slot = s
+            for (s = 0; s < slots && slot == ""; s++) if (!(s in busy)) slot = s
+            if (slot == "") continue
+            for (gone in slot_of) if (slot_of[gone] == slot) delete slot_of[gone]
+          }
+          slot_of[name] = slot
+          busy[slot]
+          held[slot]
+          stored[++stored_count] = name
+          changed = 1
+        }
+        if (changed && ENVIRON["ac_new"] != "") {
+          out = ENVIRON["ac_new"]
+          printf "%s", comments > out
+          # By number, so the names of one person sit together for the editor
+          for (s = 0; s < slots; s++)
+            for (i = 1; i <= stored_count; i++)
+              if (stored[i] in slot_of && slot_of[stored[i]] == s) printf "%d\t%s\n", s, stored[i] > out
+          close(out)
+        }
+      }
+
+      # Names on one number are one group, a name without a number is its own
+      for (i = 1; i <= id_count; i++) {
+        name = name_of[i]
+        group = name in slot_of ? "slot " slot_of[name] : "name " name
+        if (!(group in ids_in)) groups[++group_count] = group
+        ids_in[group] = ids_in[group] " " i
+        # Only where there are colours: the point of asking is to improve them
+        if (!active || lower[i] in ignored) continue
+        user = lower[i]
+        sub(/@.*/, "", user)
+        # GitHub noreply: 123+login@users.noreply.github.com
+        sub(/^[0-9]+\+/, "", user)
+        note(key(user), group)
+        note(key(name), group)
+      }
+      # A cluster is the groups under one key, in log order so that two keys
+      # naming the same people give the same cluster and count once
+      for (k = 1; k <= key_count; k++) {
+        if (size[keys[k]] < 2) continue
+        members = ""
+        for (i = 1; i <= group_count; i++)
+          if ((keys[k], groups[i]) in noted) members = members FS groups[i]
+        if (members in seen) continue
+        seen[members]
+        clusters[++cluster_count] = substr(members, 2)
+        count = split(clusters[cluster_count], member, FS)
+        for (i = 1; i <= count; i++)
+          if (!(member[i] in suspect)) { suspect[member[i]]; suspects++ }
+      }
+
+      if (!view) {
+        # One line for gb and gl to end on, empty when there is nothing to say
+        if (unread_count)
+          print unread_count " lines in " ENVIRON["ac_file"] " cannot be read. Run: git author-colors"
+        else if (suspects)
+          print suspects " authors may be the same person. Run: git author-colors"
+        else
+          print ""
+        # Every name held, not only the sample: gb lists branches and gl takes
+        # --all, so a name can be on screen without being behind HEAD
+        for (i = 1; i <= stored_count; i++)
+          if (stored[i] in slot_of) printf "%s\t%s\n", palette[slot_of[stored[i]] + 1], stored[i]
+        exit
+      }
+
+      for (i = 1; i <= id_count; i++)
+        if (length(show(i)) > width) width = length(show(i))
+      printf "Authors in the last %d commits, one block a person\n\n", commits_read
+      for (g = 1; g <= group_count; g++) {
+        count = split(ids_in[groups[g]], id, " ")
+        for (i = 1; i <= count; i++)
+          printf "%s  %d\n", colored(name_of[id[i]], sprintf("%s %-" width "s", i == 1 ? "●" : " ", show(id[i]))), commits[id[i]]
+      }
+      printf "\nColours are kept in %s\n", ENVIRON["ac_file"]
+      printf "A number from 0 to %d, a space, the name. Names with the same number share a colour.\n", slots - 1
+      if (unread_count) {
+        print "\nThese lines there cannot be read, so they do nothing:"
+        for (i = 1; i <= unread_count; i++) print "  " unread[i]
+      }
+      for (c = 1; c <= cluster_count; c++) {
+        print "\nMay be the same person:"
+        slot = join = comment = ""
+        groups_in = split(clusters[c], member, FS)
+        for (g = 1; g <= groups_in; g++) {
+          count = split(ids_in[member[g]], id, " ")
+          for (i = 1; i <= count; i++) {
+            name = name_of[id[i]]
+            print "  " show(id[i])
+            if (slot == "" && name in slot_of) slot = slot_of[name]
+            if (!((c, "name", name) in said)) { said[c, "name", name]; join = join name "\n" }
+            if (!((c, "email", lower[id[i]]) in said)) {
+              said[c, "email", lower[id[i]]]
+              comment = comment " <" email_of[id[i]] ">"
+            }
+          }
+        }
+        if (slot != "") {
+          print "To join them, give them one number in that file:"
+          count = split(join, name_in, "\n")
+          for (i = 1; i < count; i++) printf "  %d\t%s\n", slot, name_in[i]
+        }
+        print "Different people? Add this line instead:"
+        print "  # not the same person:" comment
+      }
+    }
+  '
+
+[[ -n "$new" && -e "$new" ]] && { mv -f "$new" "$store" 2>/dev/null || rm -f "$new"; }
+exit 0
