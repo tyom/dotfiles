@@ -67,6 +67,7 @@ fi
 check_symlink "$HOME/.vimrc" ".vimrc"
 check_symlink "$HOME/.vimrc.bundles" ".vimrc.bundles"
 check_symlink "$HOME/.config/ghostty/config.ghostty" "ghostty config"
+check_symlink "$HOME/.config/rex/init.lua" "rex config"
 check_symlink "$HOME/.oh-my-zsh/custom/themes/tyom.zsh-theme" "zsh theme"
 
 # The agent instructions are opt-in, so a missing CLAUDE.md is not a failure and

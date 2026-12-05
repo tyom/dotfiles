@@ -121,7 +121,7 @@ dotfiles/
 ├── home/              # Symlinked to ~/
 │   ├── .vimrc
 │   ├── .vimrc.bundles
-│   ├── .config/       # ~/.config entries (ghostty)
+│   ├── .config/       # ~/.config entries (ghostty, rex)
 │   ├── .claude/       # Claude Code instructions (imports the Codex file) + status line
 │   ├── .codex/        # Agent instructions, shared by both
 │   └── bin/           # Shell scripts
@@ -174,6 +174,13 @@ A symlink to the copy in this repo, so it makes no difference which path you
 edit. Press <kbd>⌘⇧,</kbd> in Ghostty to load a change, and run
 `ghostty +validate-config` to catch a typo, since Ghostty ignores option names
 it doesn't recognise without saying so.
+
+### `~/.config/rex/init.lua`
+
+A symlink to the copy in this repo. It holds the Rex key bindings: Herdr's
+<kbd>Ctrl</kbd>+<kbd>B</kbd> prefix keys, and <kbd>⌘K</kbd> to clear the
+terminal with the session picker moved to <kbd>⌘⇧K</kbd>. Choose Reload Config
+in Rex to load a change.
 
 ### `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`
 
